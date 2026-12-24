@@ -1,4 +1,4 @@
-const CACHE = 'weekly-meal-planner-v18';
+const CACHE = 'weekly-meal-planner-v19';
 const ASSETS = ['/', '/index.html', '/styles.css', '/data.js', '/app.js', '/manifest.json', '/recipe-library.json', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', event => {

@@ -195,8 +195,15 @@ async function signInWithEmailScreen(email, password) {
 
 async function initSupabaseAuth() {
   try {
-    const res = await fetch('/api/config', { cache: 'no-store' });
-    const config = await res.json();
+    let config = {};
+    try {
+      const res = await fetch('/api/config', { cache: 'no-store' });
+      if (res.ok) config = await res.json();
+    } catch (_) {}
+    if (!config.supabaseUrl || !config.supabaseAnonKey) {
+      config.supabaseUrl = window.NEXT_PUBLIC_SUPABASE_URL || '';
+      config.supabaseAnonKey = window.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+    }
     if (!config.supabaseUrl || !config.supabaseAnonKey || !window.supabase) return;
     supabaseClient = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
       auth: {
@@ -317,7 +324,7 @@ function openAccount() {
       <p class="muted">${signup?'יצירת חשבון לסנכרון כל הנתונים בין מכשירים.':'כניסה לחשבון הקיים שלך.'}</p>
       <button class="btn google-btn" onclick="signInWithGoogle()">G כניסה באמצעות Google</button>
       <div class="auth-divider"><span>או באמצעות אימייל</span></div>
-      ${signup?'<label class="field">שם מלא<input type="text" id="authName" autocomplete="name" placeholder="למשל: יודה"></label>':''}
+      ${signup?'<label class="field">שם מלא<input type="text" id="authName" autocomplete="name" placeholder="למשל: יונתן"></label>':''}
       <label class="field">אימייל<input type="email" id="authEmail" autocomplete="email" placeholder="name@example.com"></label>
       <label class="field">סיסמה<input type="password" id="authPassword" autocomplete="${signup?'new-password':'current-password'}" minlength="6" placeholder="לפחות 6 תווים"></label>
       <label class="remember-row"><input type="checkbox" id="rememberMe" checked><span>זכור אותי בכניסות הבאות</span></label>
