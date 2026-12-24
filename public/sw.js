@@ -1,5 +1,5 @@
-const CACHE = 'weekly-meal-planner-v13';
-const ASSETS = ['/', '/index.html', '/styles.css', '/data.js', '/app.js', '/manifest.json', '/recipe-library.json'];
+const CACHE = 'weekly-meal-planner-v15';
+const ASSETS = ['/', '/index.html', '/styles.css', '/data.js', '/app.js', '/manifest.json', '/recipe-library.json', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));

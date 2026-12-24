@@ -7,6 +7,7 @@ const todayIdx = () => new Date().getDay(); // 0=ראשון
 
 const defaultState = () => ({
   revisedAt: '',
+  profileName: '',
   settings: { budget: 610, household: 4, diet: 'regular', allergies: '', maxMinutes: 60, city: 'פתח תקווה', lat: 32.0840, lng: 34.8878, kcalGoal: 2000, proteinGoal: 90, kidsMode: false, shabbatMode: false, deliveryFee: 29, deliveryMin: 200, notifications: false },
   plan: {},            // "day-meal" -> recipeId
   favorites: [],
@@ -51,6 +52,7 @@ let catalogSearchResults = [];
 let modalHistoryActive = false;
 let supabaseClient = null;
 let currentUser = null;
+let accountAuthTab = 'signup';
 
 const SUPER_MARKET_CATALOG = [
   ['חלב','l','מוצרי חלב וביצים'],['חלב טרי','l','מוצרי חלב וביצים'],['חלב 3%','l','מוצרי חלב וביצים'],
@@ -108,7 +110,12 @@ async function initSupabaseAuth() {
     const config = await res.json();
     if (!config.supabaseUrl || !config.supabaseAnonKey || !window.supabase) return;
     supabaseClient = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        storage: localStorage.getItem('rememberSupabaseSession') === 'false' ? sessionStorage : localStorage,
+      },
     });
     const { data } = await supabaseClient.auth.getSession();
     currentUser = data?.session?.user || null;
@@ -122,6 +129,133 @@ async function initSupabaseAuth() {
   } catch (_) {
     supabaseClient = null;
   }
+}
+
+function greetingText() {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return 'בוקר טוב';
+  if (hour >= 12 && hour < 17) return 'צהריים טובים';
+  if (hour >= 17 && hour < 22) return 'ערב טוב';
+  return 'לילה טוב';
+}
+function accountDisplayName() {
+  if (state.profileName?.trim()) return state.profileName.trim();
+  const emailName = currentUser?.email?.split('@')[0]?.replace(/[._-]+/g,' ');
+  const metaName = currentUser?.user_metadata?.full_name || currentUser?.user_metadata?.name;
+  return metaName || emailName || '';
+}
+function renderAccountStatus() {
+  const name = accountDisplayName();
+  const greeting = $('#greetingLine');
+  const dateLine = $('#todayLine');
+  if (greeting) greeting.textContent = name ? greetingText() + ' ' + name : greetingText();
+  if (dateLine) {
+    dateLine.textContent = new Date().toLocaleDateString('he-IL', { weekday:'long', day:'numeric', month:'long' });
+  }
+  const accountButton = $('#accountHeaderBtn');
+  if (accountButton) {
+    accountButton.textContent = currentUser ? '👤 ' + (name || 'החשבון שלי') : '👤 כניסה';
+  }
+}
+async function signInWithGoogle() {
+  if (!supabaseClient) return toast('התחברות Supabase אינה מוגדרת');
+  const remember = $('#rememberMe')?.checked !== false;
+  localStorage.setItem('rememberSupabaseSession', remember ? 'true' : 'false');
+  showLoading('פותח התחברות Google...');
+  const redirectTo = location.origin + location.pathname;
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo },
+  });
+  if (error) { hideLoading(); toast('כניסה נכשלה: ' + error.message); }
+}
+async function signInWithEmail(mode) {
+  if (!supabaseClient) return toast('התחברות Supabase אינה מוגדרת');
+  const email = $('#authEmail')?.value.trim();
+  const password = $('#authPassword')?.value;
+  const name = $('#authName')?.value.trim();
+  const remember = $('#rememberMe')?.checked !== false;
+  localStorage.setItem('rememberSupabaseSession', remember ? 'true' : 'false');
+  if (!email || !password) return toast('מלא אימייל וסיסמה');
+  if (mode === 'signup' && !name) return toast('מלא שם מלא');
+  showLoading(mode === 'signup' ? 'יוצר חשבון...' : 'מתחבר...');
+  const result = mode === 'signup'
+    ? await supabaseClient.auth.signUp({ email, password, options: { emailRedirectTo: location.origin, data: { full_name: name } } })
+    : await supabaseClient.auth.signInWithPassword({ email, password });
+  hideLoading();
+  if (result.error) return toast(result.error.message);
+  if (mode === 'signup') {
+    if (name) state.profileName = name;
+    save();
+    toast('נשלח אימות למייל או נוצר החשבון');
+  } else {
+    closeModal();
+    renderAccountStatus();
+    toast('התחברת בהצלחה');
+  }
+}
+function setAccountAuthTab(tab) {
+  accountAuthTab = tab;
+  openAccount();
+}
+async function resetPassword() {
+  if (!supabaseClient) return toast('התחברות Supabase אינה מוגדרת');
+  const email = $('#authEmail')?.value.trim();
+  if (!email) return toast('מלא אימייל לשחזור');
+  showLoading('שולח קישור שחזור...');
+  const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+  hideLoading();
+  toast(error ? error.message : 'קישור שחזור נשלח לאימייל');
+}
+function openAccount() {
+  const name = accountDisplayName();
+  const email = currentUser?.email || '';
+  if (currentUser) {
+    openModal(`<h2>👤 החשבון שלי</h2>
+      <label class="field">שם להצגה במעלה האתר<input type="text" id="profileName" value="${esc(state.profileName || name)}" placeholder="איך לפנות אליך?"></label>
+      <p class="muted">${esc(email)}</p>
+      <div class="row"><button class="btn" onclick="saveProfileName()">שמור שם</button><button class="btn ghost" onclick="confirmLogout()">התנתקות</button></div>
+      <div class="modal-actions"><button class="btn ghost" onclick="closeModal()">סגור</button></div>`);
+  } else {
+    const signup = accountAuthTab === 'signup';
+    openModal(`<h2>👤 החשבון שלי</h2>
+      <div class="account-tabs">
+        <button class="${signup?'active':''}" onclick="setAccountAuthTab('signup')">משתמש חדש</button>
+        <button class="${!signup?'active':''}" onclick="setAccountAuthTab('signin')">משתמש קיים</button>
+      </div>
+      <p class="muted">${signup?'יצירת חשבון לסנכרון כל הנתונים בין מכשירים.':'כניסה לחשבון הקיים שלך.'}</p>
+      <button class="btn google-btn" onclick="signInWithGoogle()">G כניסה באמצעות Google</button>
+      <div class="auth-divider"><span>או באמצעות אימייל</span></div>
+      ${signup?'<label class="field">שם מלא<input type="text" id="authName" autocomplete="name" placeholder="למשל: יודה"></label>':''}
+      <label class="field">אימייל<input type="email" id="authEmail" autocomplete="email" placeholder="name@example.com"></label>
+      <label class="field">סיסמה<input type="password" id="authPassword" autocomplete="${signup?'new-password':'current-password'}" minlength="6" placeholder="לפחות 6 תווים"></label>
+      <label class="remember-row"><input type="checkbox" id="rememberMe" checked><span>זכור אותי בכניסות הבאות</span></label>
+      <button class="btn auth-submit" onclick="signInWithEmail('${signup?'signup':'signin'}')">${signup?'יצירת חשבון':'כניסה לחשבון'}</button>
+      ${signup?'':`<button class="btn ghost auth-submit" onclick="resetPassword()">שכחתי סיסמה</button>`}
+      <div class="modal-actions"><button class="btn ghost" onclick="closeModal()">סגור</button></div>`);
+  }
+}
+function saveProfileName() {
+  const name = $('#profileName')?.value.trim();
+  if (!name) return toast('יש להזין שם');
+  state.profileName = name;
+  save();
+  renderAccountStatus();
+  closeModal();
+  toast('השם עודכן');
+}
+function confirmLogout() {
+  openModal(`<h2>התנתקות</h2>
+    <p>האם אתה בטוח שאתה רוצה להתנתק מהחשבון?</p>
+    <div class="row"><button class="btn" style="background:var(--red)" onclick="logoutAccount()">כן, להתנתק</button><button class="btn ghost" onclick="closeModal()">לא, להישאר מחובר</button></div>
+    <div class="modal-actions"><button class="btn ghost" onclick="closeModal()">סגור</button></div>`);
+}
+async function logoutAccount() {
+  if (supabaseClient) await supabaseClient.auth.signOut();
+  currentUser = null;
+  closeModal();
+  renderAccountStatus();
+  toast('התנתקת מהחשבון');
 }
 
 async function saveUserState() {
@@ -335,7 +469,7 @@ function toggleFav(id) {
 function renderToday() {
   const d = todayIdx();
   const dateStr = new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
-  $('#todayLine').textContent = dateStr;
+  renderAccountStatus();
   const cmp = state.compare;
   const cheapest = cmp && cmp.chains.find(c => c.id === cmp.cheapestId);
   const spent = cheapest ? cheapest.total : null;
@@ -377,6 +511,7 @@ function renderToday() {
     ).join('')}</div>
     <h2 class="section-title">בקיצור</h2>
     <div class="feature-grid">
+      <div class="feature" onclick="openAccount()"><span>👤</span>${currentUser?'החשבון שלי':'כניסה / הרשמה'}</div>
       <div class="feature" onclick="goTab('recipes')"><span>🍰</span>ספר מתכונים</div>
       <div class="feature" onclick="generatePlan();renderAll()"><span>🎲</span>תפריט חדש</div>
       <div class="feature" onclick="goTab('shopping')"><span>🛒</span>רשימת קניות</div>
@@ -2074,6 +2209,7 @@ window.addEventListener('storage', event => {
 
 (async function init() {
   await load();
+  await initSupabaseAuth();
   try {
     showLoading('טוען את ספר המתכונים...');
     const res = await fetch('/recipe-library.json', { cache: 'no-cache' });
