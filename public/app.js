@@ -1907,6 +1907,7 @@ function openSettings() {
     <label class="field"><input type="checkbox" id="setShabbat" ${s.shabbatMode ? 'checked' : ''} style="width:auto"> מצב שבת</label>
     <p class="muted small">מצב שבת מעדיף מתכונים המסומנים לשבת ומגדיל אוויות האוכל שישמשו שישי־שבת, בהתאם להרגלים; אפשר לכבות אותו אם לא נדרש.</p>
     <label class="field"><input type="checkbox" id="setNotifications" ${s.notifications ? 'checked' : ''} style="width:auto"> התראות דפדפן לתזכורות הכלב ומבצעים</label>
+    <div class="row"><span>אנשי קשר לכלב</span><button class="btn ghost small" type="button" onclick="openDogContact()">הוסף איש קשר</button></div>
     <div class="row"><button class="btn" onclick="saveSettings()">שמור ובנה תפריט</button>
     <button class="btn ghost" onclick="closeModal()">ביטול</button></div>`);
 }
@@ -2008,7 +2009,6 @@ function renderDog() {
       <div class="feature" onclick="openDogTreatment()"><span>🪲</span>טיפול קבוע</div>
       <div class="feature" onclick="openDogVet()"><span>🩺</span>ביקור וטרינר</div>
       <div class="feature" onclick="openDogWeight()"><span>⚖️</span>משקל</div>
-      <div class="feature" onclick="openDogContact()"><span>📞</span>אנשי קשר</div>
       <div class="feature" onclick="openDogBudget()"><span>🎯</span>תקציב חודשי</div>
     </div>
 
