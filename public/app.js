@@ -1403,6 +1403,7 @@ function closeModal() {
 }
 function closeModalNow() {
   stopTimer();
+  modalHistoryActive = false;
   $('#modalBackdrop').hidden = true;
   $('#modalBackdrop').classList.remove('fullscreen');
   $('#modalBox').innerHTML = '';
@@ -2016,6 +2017,11 @@ function saveDogContact() {
 
 /* ---------- ניווט ואתחול ---------- */
 function goTab(tab, pushHistory = true) {
+  if (!$('#modalBackdrop').hidden) {
+    closeModalNow();
+    modalHistoryActive = false;
+    pushHistory = false;
+  }
   document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   window.scrollTo({ top: 0, behavior: 'smooth' });

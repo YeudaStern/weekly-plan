@@ -34,6 +34,13 @@ async function handler(req, res) {
   try {
     if (url.pathname === '/api/health') return sendJson(res, 200, { ok: true, time: new Date().toISOString() });
 
+    if (url.pathname === '/api/config' && req.method === 'GET') {
+      return sendJson(res, 200, {
+        supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || '',
+        supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+      });
+    }
+
     if (url.pathname === '/api/catalog/search' && req.method === 'GET') {
       const query = (url.searchParams.get('q') || '').trim();
       if (!query) return sendJson(res, 400, { error: 'חסר חיפוש' });
