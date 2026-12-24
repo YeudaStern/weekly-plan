@@ -1,0 +1,10 @@
+{
+  "name": "התפריט השבועי שלי",
+  "short_name": "התפריט",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fff7ea",
+  "theme_color": "#12263a",
+  "lang": "he",
+  "dir": "rtl"
+}
