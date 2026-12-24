@@ -48,6 +48,9 @@ let recipeSearchQuery = '';
 let recipeVisibleCount = 24;
 let receiptParsedItems = [];
 let catalogSearchResults = [];
+let modalHistoryActive = false;
+let supabaseClient = null;
+let currentUser = null;
 
 const SUPER_MARKET_CATALOG = [
   ['חלב','l','מוצרי חלב וביצים'],['חלב טרי','l','מוצרי חלב וביצים'],['חלב 3%','l','מוצרי חלב וביצים'],
@@ -99,6 +102,61 @@ function hideLoading() {
   if (el) el.hidden = true;
 }
 
+async function initSupabaseAuth() {
+  try {
+    const res = await fetch('/api/config', { cache: 'no-store' });
+    const config = await res.json();
+    if (!config.supabaseUrl || !config.supabaseAnonKey || !window.supabase) return;
+    supabaseClient = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    });
+    const { data } = await supabaseClient.auth.getSession();
+    currentUser = data?.session?.user || null;
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      currentUser = session?.user || null;
+      if (currentUser) loadUserState();
+      renderAccountStatus();
+    });
+    if (currentUser) await loadUserState();
+    renderAccountStatus();
+  } catch (_) {
+    supabaseClient = null;
+  }
+}
+
+async function saveUserState() {
+  if (!supabaseClient || !currentUser) return;
+  await supabaseClient.from('user_state').upsert({
+    user_id: currentUser.id,
+    state,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'user_id' });
+}
+
+async function loadUserState() {
+  if (!supabaseClient || !currentUser) return;
+  const { data, error } = await supabaseClient
+    .from('user_state')
+    .select('state, updated_at')
+    .eq('user_id', currentUser.id)
+    .maybeSingle();
+  if (error || !data?.state) return;
+  const cloudRevised = new Date(data.state.revisedAt || data.updated_at || 0).getTime();
+  const localRevised = new Date(state.revisedAt || 0).getTime();
+  if (cloudRevised >= localRevised) {
+    state = {
+      ...defaultState(),
+      ...data.state,
+      settings: { ...defaultState().settings, ...(data.state.settings || {}) },
+      dog: { ...defaultState().dog, ...(data.state.dog || {}), profile: { ...defaultState().dog.profile, ...((data.state.dog || {}).profile || {}) } },
+    };
+    localStorage.setItem('mealPlannerState', JSON.stringify(state));
+    renderAll();
+  } else {
+    saveUserState();
+  }
+}
+
 function save() {
   state.revisedAt = new Date().toISOString();
   try {
@@ -107,6 +165,7 @@ function save() {
     toast('לא ניתן לשמור בדפדפן — ייתכן שהתמונות גדולות מדי');
   }
   fetch('/api/state', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(state) }).catch(() => {});
+  saveUserState();
 }
 async function load() {
   try {
@@ -1321,6 +1380,10 @@ function exportData() {
 
 /* ---------- מודאלים ---------- */
 function openModal(html) {
+  if (!modalHistoryActive && $('#modalBackdrop').hidden) {
+    history.pushState({ modal: true, tab: location.hash.slice(1) || 'today' }, '', location.href);
+    modalHistoryActive = true;
+  }
   $('#modalBox').innerHTML = '<button type="button" class="modal-close" data-modal-close aria-label="סגור חלון">×</button><button type="button" class="modal-fullscreen" onclick="toggleModalFullscreen()" aria-label="מסך מלא">⛶</button>' + html;
   $('#modalBox').scrollTop = 0;
   $('#modalBox [data-modal-close]').addEventListener('click', closeModal);
@@ -1331,6 +1394,14 @@ function openModal(html) {
   (closeButton || $('#modalBox button') || $('#modalBackdrop')).focus();
 }
 function closeModal() {
+  if (modalHistoryActive) {
+    modalHistoryActive = false;
+    history.back();
+    return;
+  }
+  closeModalNow();
+}
+function closeModalNow() {
   stopTimer();
   $('#modalBackdrop').hidden = true;
   $('#modalBackdrop').classList.remove('fullscreen');
@@ -1971,7 +2042,8 @@ document.addEventListener('keydown', event => {
 window.addEventListener('beforeunload', save);
 window.addEventListener('popstate', event => {
   if (!$('#modalBackdrop').hidden) {
-    closeModal();
+    modalHistoryActive = false;
+    closeModalNow();
     return;
   }
   goTab((event.state && event.state.tab) || location.hash.slice(1) || 'today', false);
