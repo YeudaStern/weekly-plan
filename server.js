@@ -31,17 +31,21 @@ function readBody(req) {
 
 async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  const forwardedPath = url.searchParams.get('__originalPath');
+  const pathname = forwardedPath === null
+    ? url.pathname
+    : '/' + forwardedPath.replace(/^\/+/, '');
   try {
-    if (url.pathname === '/api/health') return sendJson(res, 200, { ok: true, time: new Date().toISOString() });
+    if (pathname === '/api/health') return sendJson(res, 200, { ok: true, time: new Date().toISOString() });
 
-    if (url.pathname === '/api/config' && req.method === 'GET') {
+    if (pathname === '/api/config' && req.method === 'GET') {
       return sendJson(res, 200, {
         supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || '',
         supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
       });
     }
 
-    if (url.pathname === '/api/catalog/search' && req.method === 'GET') {
+    if (pathname === '/api/catalog/search' && req.method === 'GET') {
       const query = (url.searchParams.get('q') || '').trim();
       if (!query) return sendJson(res, 400, { error: 'חסר חיפוש' });
       const cache = readCache();
@@ -87,7 +91,7 @@ async function handler(req, res) {
       return sendJson(res, 200, { query, products, updatedAt: cache.fetchedAt || null, source: 'שקיפות מחירים' });
     }
 
-    if (url.pathname === '/api/product/image' && req.method === 'GET') {
+    if (pathname === '/api/product/image' && req.method === 'GET') {
       const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
       if (!q) return sendJson(res, 400, { error: 'חסר שם מוצר' });
       const api = 'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=' +
@@ -105,7 +109,7 @@ async function handler(req, res) {
       return sendJson(res, 200, { query: q, image: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) });
     }
 
-    if (url.pathname === '/api/receipts/parse' && req.method === 'POST') {
+    if (pathname === '/api/receipts/parse' && req.method === 'POST') {
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) return sendJson(res, 503, { error: 'חסר GEMINI_API_KEY בשרת' });
       const body = await readBody(req);
@@ -135,7 +139,7 @@ async function handler(req, res) {
       }
     }
 
-    if (url.pathname === '/api/recipes/parse' && req.method === 'POST') {
+    if (pathname === '/api/recipes/parse' && req.method === 'POST') {
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) return sendJson(res, 503, { error: 'חסר GEMINI_API_KEY בשרת' });
       const body = await readBody(req);
@@ -166,11 +170,11 @@ async function handler(req, res) {
       }
     }
 
-    if (url.pathname === '/api/state' && req.method === 'GET') {
+    if (pathname === '/api/state' && req.method === 'GET') {
       try { return sendJson(res, 200, JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))); }
       catch (_) { return sendJson(res, 200, {}); }
     }
-    if (url.pathname === '/api/state' && req.method === 'PUT') {
+    if (pathname === '/api/state' && req.method === 'PUT') {
       const state = await readBody(req);
       fs.mkdirSync(DATA_DIR, { recursive: true });
       const tempFile = STATE_FILE + '.tmp';
@@ -179,7 +183,7 @@ async function handler(req, res) {
       return sendJson(res, 200, { ok: true, savedAt: new Date().toISOString() });
     }
 
-    if (url.pathname === '/api/prices/status' && req.method === 'GET') {
+    if (pathname === '/api/prices/status' && req.method === 'GET') {
       const cache = readCache();
       return sendJson(res, 200, {
         chains: CHAINS.map(c => {
@@ -189,7 +193,7 @@ async function handler(req, res) {
         fetchedAt: cache ? cache.fetchedAt : null,
       });
     }
-    if (url.pathname === '/api/prices/refresh' && req.method === 'POST') {
+    if (pathname === '/api/prices/refresh' && req.method === 'POST') {
       const body = await readBody(req);
       const cache = await refreshPrices(body.location || null, true);
       return sendJson(res, 200, {
@@ -197,7 +201,7 @@ async function handler(req, res) {
         chains: cache.chains.map(c => ({ id: c.id, name: c.name, available: c.available, items: c.items.length, error: c.error || null, store: c.store ? { name: c.store.name, city: c.store.city } : null })),
       });
     }
-    if (url.pathname === '/api/compare' && req.method === 'POST') {
+    if (pathname === '/api/compare' && req.method === 'POST') {
       const body = await readBody(req);
       const items = Array.isArray(body.items) ? body.items.slice(0, 200) : [];
       if (!items.length) return sendJson(res, 400, { error: 'אין פריטים בסל' });
@@ -205,10 +209,10 @@ async function handler(req, res) {
       return sendJson(res, 200, compareBasket(cache, items, body.location || null));
     }
 
-    if (url.pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'לא נמצא' });
+    if (pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'לא נמצא' });
 
     // קבצים סטטיים
-    let filePath = path.join(PUBLIC_DIR, url.pathname === '/' ? 'index.html' : url.pathname);
+    let filePath = path.join(PUBLIC_DIR, pathname === '/' ? 'index.html' : pathname);
     if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end('Forbidden'); }
     fs.readFile(filePath, (err, content) => {
       if (err) {
