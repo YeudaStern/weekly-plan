@@ -11,6 +11,24 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<section class="auth-screen" id="authScreen" hidden>
+  <div class="auth-card">
+    <div class="auth-brand"><span>🍲</span><div><strong>התפריט השבועי שלי</strong><small>כניסה למשפחה ומלאי האישי</small></div></div>
+    <div class="account-tabs" id="authTabs">
+      <button class="active" type="button" data-auth-tab="signup">משתמש חדש</button>
+      <button type="button" data-auth-tab="signin">משתמש קיים</button>
+    </div>
+    <p class="muted" id="authDescription">יצירת חשבון לסנכרון כל הנתונים בין מכשירים.</p>
+    <button class="btn google-btn" type="button" onclick="signInWithGoogle()">G כניסה באמצעות Google</button>
+    <div class="auth-divider"><span>או באמצעות אימייל</span></div>
+    <label class="field" id="authNameField">שם מלא<input type="text" id="authName" autocomplete="name" placeholder="למשל: יודה"></label>
+    <label class="field">אימייל<input type="email" id="authEmail" autocomplete="email" placeholder="name@example.com"></label>
+    <label class="field">סיסמה<input type="password" id="authPassword" autocomplete="new-password" minlength="6" placeholder="לפחות 6 תווים"></label>
+    <label class="remember-row"><input type="checkbox" id="rememberMe" checked><span>זכור אותי בכניסות הבאות</span></label>
+    <button class="btn auth-submit" id="authSubmit" type="button" onclick="submitAuthScreen()">יצירת חשבון</button>
+    <button class="btn ghost auth-submit" id="forgotPasswordBtn" type="button" onclick="resetPassword()" hidden>שכחתי סיסמה</button>
+  </div>
+</section>
 <header class="topbar">
   <div class="brand"><span class="logo" aria-hidden="true">🍲</span><div><strong id="greetingLine">בוקר טוב</strong><small id="todayLine"></small></div></div>
   <div class="topbar-actions"><button class="account-btn" id="accountHeaderBtn" onclick="openAccount()">👤 כניסה</button><button class="icon-btn" id="settingsBtn" aria-label="הגדרות">⚙️</button></div>

@@ -26,6 +26,14 @@ body{font-family:"Segoe UI",Arial,"Helvetica Neue",sans-serif;background:var(--c
 .remember-row{display:flex!important;align-items:center;gap:8px;margin:14px 0}
 .remember-row input{width:20px;height:20px;accent-color:var(--orange)}
 .auth-submit{width:100%;margin-top:8px}
+.auth-screen{min-height:100dvh;width:100%;display:flex;align-items:center;justify-content:center;padding:18px;background:linear-gradient(145deg,#18304a,#315b78 58%,#e8762d 140%)}
+.auth-screen[hidden]{display:none}
+.auth-card{width:min(440px,100%);max-height:calc(100dvh - 36px);overflow:auto;border-radius:24px;background:#fff7ea;padding:18px;box-shadow:0 20px 60px rgba(18,38,58,.28)}
+.auth-brand{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.auth-brand>span{font-size:44px;background:#fff;border-radius:16px;padding:6px 9px}
+.auth-brand strong{display:block;font-size:20px;color:var(--navy)}
+.auth-brand small{color:var(--muted)}
+body.auth-gate{padding-bottom:0}
 main{max-width:980px;margin:0 auto;padding:16px}
 .tab-page{display:none;animation:fade .25s ease}
 .tab-page.active{display:block}

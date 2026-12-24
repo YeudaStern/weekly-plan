@@ -53,6 +53,7 @@ let modalHistoryActive = false;
 let supabaseClient = null;
 let currentUser = null;
 let accountAuthTab = 'signup';
+let authGateActive = false;
 
 const SUPER_MARKET_CATALOG = [
   ['חלב','l','מוצרי חלב וביצים'],['חלב טרי','l','מוצרי חלב וביצים'],['חלב 3%','l','מוצרי חלב וביצים'],
@@ -104,6 +105,94 @@ function hideLoading() {
   if (el) el.hidden = true;
 }
 
+function updateAuthGate() {
+  const screen = $('#authScreen');
+  const appElements = document.querySelectorAll('.topbar, main, .bottom-nav');
+  if (!screen) return;
+  authGateActive = !currentUser;
+  screen.hidden = !authGateActive;
+  appElements.forEach(el => el.style.display = authGateActive ? 'none' : '');
+  document.body.classList.toggle('auth-gate', authGateActive);
+  if (authGateActive) setupAuthTabs();
+  else {
+    const rememberedTab = localStorage.getItem('authLastTab');
+    if (rememberedTab) accountAuthTab = rememberedTab;
+  }
+}
+function setupAuthTabs() {
+  const tabs = document.querySelectorAll('#authTabs [data-auth-tab]');
+  tabs.forEach(tab => {
+    tab.classList.toggle('active', tab.dataset.authTab === accountAuthTab);
+  });
+  const signup = accountAuthTab === 'signup';
+  $('#authNameField').hidden = !signup;
+  $('#authDescription').textContent = signup
+    ? 'יצירת חשבון לסנכרון כל הנתונים בין מכשירים.'
+    : 'כניסה לחשבון הקיים שלך.';
+  $('#authPassword').autocomplete = signup ? 'new-password' : 'current-password';
+  $('#authSubmit').textContent = signup ? 'יצירת חשבון' : 'כניסה לחשבון';
+  $('#forgotPasswordBtn').hidden = signup;
+  const savedEmail = localStorage.getItem('rememberedEmail');
+  if (savedEmail && $('#authEmail')) $('#authEmail').value = savedEmail;
+  const remember = localStorage.getItem('rememberSupabaseSession') !== 'false';
+  if ($('#rememberMe')) $('#rememberMe').checked = remember;
+}
+function setExternalAuthTab(tab) {
+  accountAuthTab = tab;
+  localStorage.setItem('authLastTab', tab);
+  setupAuthTabs();
+}
+async function submitAuthScreen() {
+  const email = $('#authEmail')?.value.trim();
+  const password = $('#authPassword')?.value;
+  const remember = $('#rememberMe')?.checked;
+  if (!email || !password) return toast('מלא אימייל וסיסמה');
+  localStorage.setItem('rememberSupabaseSession', remember ? 'true' : 'false');
+  if (remember) localStorage.setItem('rememberedEmail', email);
+  else localStorage.removeItem('rememberedEmail');
+  if (accountAuthTab === 'signup') {
+    const name = $('#authName')?.value.trim();
+    if (!name) return toast('מלא שם מלא');
+    await signUpWithEmail(name, email, password);
+  } else {
+    await signInWithEmailScreen(email, password);
+  }
+}
+
+async function signUpWithEmail(name, email, password) {
+  if (!supabaseClient) return toast('התחברות Supabase אינה מוגדרת');
+  showLoading('יוצר חשבון...');
+  const { data, error } = await supabaseClient.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: location.origin + location.pathname, data: { full_name: name } },
+  });
+  hideLoading();
+  if (error) return toast(error.message);
+  state.profileName = name;
+  save();
+  if (data?.session) {
+    currentUser = data.session.user;
+    updateAuthGate();
+    renderAccountStatus();
+  } else {
+    toast('נשלח קישור אימות למייל');
+  }
+}
+async function signInWithEmailScreen(email, password) {
+  if (!supabaseClient) return toast('התחברות Supabase אינה מוגדרת');
+  showLoading('מתחבר...');
+  const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+  hideLoading();
+  if (error) return toast(error.message);
+  currentUser = data?.session?.user || null;
+  if (currentUser) {
+    await loadUserState();
+    updateAuthGate();
+    renderAccountStatus();
+  }
+}
+
 async function initSupabaseAuth() {
   try {
     const res = await fetch('/api/config', { cache: 'no-store' });
@@ -123,9 +212,11 @@ async function initSupabaseAuth() {
       currentUser = session?.user || null;
       if (currentUser) loadUserState();
       renderAccountStatus();
+      updateAuthGate();
     });
     if (currentUser) await loadUserState();
     renderAccountStatus();
+    updateAuthGate();
   } catch (_) {
     supabaseClient = null;
   }
@@ -255,6 +346,7 @@ async function logoutAccount() {
   currentUser = null;
   closeModal();
   renderAccountStatus();
+  updateAuthGate();
   toast('התנתקת מהחשבון');
 }
 
@@ -2210,6 +2302,10 @@ window.addEventListener('storage', event => {
 (async function init() {
   await load();
   await initSupabaseAuth();
+  updateAuthGate();
+  document.querySelectorAll('#authTabs [data-auth-tab]').forEach(tab => {
+    tab.addEventListener('click', () => setExternalAuthTab(tab.dataset.authTab));
+  });
   try {
     showLoading('טוען את ספר המתכונים...');
     const res = await fetch('/recipe-library.json', { cache: 'no-cache' });
@@ -2219,7 +2315,7 @@ window.addEventListener('storage', event => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   const initialTab = location.hash.slice(1);
   if (initialTab && document.querySelector('#page-' + initialTab)) goTab(initialTab, false);
-  if (!state.onboarded) {
+  if (!authGateActive && !state.onboarded) {
     state.onboarded = true; save();
     openModal(`<h2>ברוך הבא 🍳</h2>
       <p>שלושה צעדים וזהו:</p>
